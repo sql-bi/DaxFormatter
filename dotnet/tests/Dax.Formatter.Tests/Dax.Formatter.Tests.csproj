@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>net472;net8.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net472;net10.0</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);CA1707;CA1515</NoWarn>
   </PropertyGroup>
@@ -21,6 +21,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Dax.Formatter\Dax.Formatter.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures\*.json" LogicalName="Fixtures/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="PublicApi.approved.txt" LogicalName="PublicApi.approved.txt" />
   </ItemGroup>
 
 </Project>

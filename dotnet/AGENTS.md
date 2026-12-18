@@ -1,49 +1,47 @@
 # AGENTS.md
 
-The .NET client library `Dax.Formatter`, published on NuGet, with its tests and a getting-started sample. This file adds the rules of `dotnet/` to the root [`AGENTS.md`](../AGENTS.md).
+The .NET client library `Dax.Formatter`, published on NuGet, and its tests. The root [`AGENTS.md`](../AGENTS.md) applies too.
 
 ## Commands
 
-Run from `dotnet/`, never from the repository root: the `dotnet` CLI looks for `global.json` from the current folder upward, so only there does it use the SDK that `dotnet/global.json` pins.
+Run from `dotnet/`, not from the repository root: only there does the `dotnet` CLI find the SDK pinned in `global.json`.
 
 ```bash
 dotnet build ./Dax.Formatter.sln --configuration Release
 dotnet test ./tests/Dax.Formatter.Tests/Dax.Formatter.Tests.csproj --configuration Release
 dotnet pack ./src/Dax.Formatter/Dax.Formatter.csproj --configuration Release
-# the version a release would publish, when run on an up-to-date master; elsewhere it has a commit suffix
+# The version a release would publish. Off an up-to-date master it has a commit suffix.
 dotnet msbuild ./src/Dax.Formatter/Dax.Formatter.csproj -restore -target:GetBuildVersion -getProperty:NuGetPackageVersion
-# the sample, against the package on nuget.org and without the build settings of dotnet/
-dotnet build ./samples/GettingStarted/getting-started.sln
 ```
 
-- The test project also targets `net472`, which runs only on Windows; elsewhere, add `--framework net10.0` to `dotnet test`.
-- Local builds are not strong-named: the build signs only when `src/Dax.Formatter/DaxFormatter.snk` exists (`Directory.Build.props`), and only `dotnet-release-dax-formatter.yml` writes it, from the `SIGNING_KEY` secret.
+- Build, tests and pack must finish with no warnings. Fix a warning: don't suppress it, lower `AnalysisMode` or `AnalysisLevel`, or run `dotnet format`.
+- The test project also targets `net472`, which runs only on Windows. Elsewhere, add `--framework net10.0` to `dotnet test`.
+- The tests run offline. The ones in `tests/Dax.Formatter.Tests/Live/` call the live service and are skipped unless `DAXFORMATTER_LIVE_TESTS` is set. To run only those, add `--filter "Category=Live"`. Run them whenever a change touches what the client sends or how it reads a response.
+- If a live test fails while the offline tests pass, the service has changed. Say so, and don't edit a fixture to make the test pass.
 
-## Done means
+## Rules
 
-- Build, tests and pack succeed from `dotnet/`, with no new warnings.
-- The tests call the live DAX Formatter service: they need network access, and a failure can come from the service rather than from the change.
+- Ask before changing `Directory.Build.props`, a package reference, a target framework or the public API. `PublicApiTests` fails when the public API changes: update `PublicApi.approved.txt` only once the change is approved.
+- Never edit `global.json` or `nuget.config` to make a build pass.
+- Tests never call the network outside `Live/`. Use `FormatterHarness` and the `Respond` responders, as the existing tests do.
+- The answers in `tests/Dax.Formatter.Tests/Fixtures/` are recorded from the service, never written by hand.
+- Follow the root `.editorconfig` in the lines you change, and don't reformat the rest of the file.
+- Above a type or a member, write XML documentation (`<summary>`, `<remarks>`, `<returns>`), never a `//` comment. `//` comments go only inside method bodies. Document every public member, and an internal one only when its signature doesn't say enough.
+- Tests use xUnit 2 with hand-written fakes and no mocking library. In a test, `ConfigureAwait(true)` satisfies both CA2007 and xUnit1030.
+- When the public API or the client's behavior changes, update `README.md` in this folder, which ships inside the package. Nothing compiles its code examples, so check them by hand.
+- A new test project must be added to the test step of `dotnet-ci.yml` and of the release workflow, which name the project they run.
 
-## Boundaries
+## Version
 
-- Ask first: changes to `Directory.Build.props`, package references, target frameworks, or the public API of `Dax.Formatter`, which is a published package.
-- Never: edit `global.json` or `nuget.config` to make a build pass.
-- Never: commit the strong-name key `src/Dax.Formatter/DaxFormatter.snk`; `.gitignore` ignores it.
-- Never: delete `samples/Directory.Build.props` or `samples/Directory.Build.targets`. They contain only `<Project />`, so the samples don't inherit the build settings of `dotnet/`; an empty file fails with MSB4024.
-- Never: run `dotnet format`, lower `AnalysisMode` or `AnalysisLevel`, or add a broad `NoWarn` to get a clean build.
-- Always: follow the root `.editorconfig` (C# style, indentation, encoding) in the lines you change; don't reformat the rest of a file.
+`version.json` holds the next version to publish, written by hand as three numbers.
 
-## When you change X, update Y
-
-- `version.json` → read the [pitfall](#pitfalls) below first; after the change, check with the version command above that a commit under `src/Dax.Formatter` still raises the version.
-- The `.snk` path in `Directory.Build.props` → the path where `dotnet-release-dax-formatter.yml` writes the key, and the other way round: a mismatch builds an unsigned package without an error.
-- The public API or the behavior of the client → `README.md` in this folder, the NuGet package readme, written for package users and packed into the package.
-- A new project → `src/`, `tests/` or `samples/` ([ADR-0001](../docs/decisions/0001-organize-the-repository-by-language.md), [ADR-0003](../docs/decisions/0003-keep-one-net-solution-with-role-folders.md)); libraries and tests go into `Dax.Formatter.sln`. A new test project also goes into the test step of `dotnet-ci.yml` and of the release workflow, which name the test project they run.
+- Right after a release, a one-line pull request raises the patch number: `2.0.0` → `2.0.1`.
+- A pull request that adds a feature sets the minor number, and one with a breaking change sets the major number.
+- A preview is written out in full: `2.0.0-beta.1`, `2.0.0-beta.2`, then `2.0.0`.
+- After changing it, check on an up-to-date `master` that the version command above prints the same version.
 
 ## Pitfalls
 
-- `version.json` must never have the same content as `git show 6df1bf0^:version.json`, the root `version.json` before the move to `dotnet/`, whose path filter is `src/Dax.Formatter`. While the two are identical, NBGV resolves the path filter from the old root: commits under `dotnet/src/Dax.Formatter` don't raise the version, and the computed version is one already published on nuget.org. The two differ only in how the filter is written, so it stays `./src/Dax.Formatter`.
-
-## Conventions
-
-- A new test that doesn't need the service doesn't call it.
+- The library targets `netstandard2.0` and `net10.0`, and the tests also run it on .NET Framework. An API that only .NET 10 has needs an `#if NET` branch or a polyfill in `src/Dax.Formatter/Polyfills/`. Analyzers on one target can ask for something the other lacks, so build both before trusting a fix.
+- Local builds aren't strong-named. The build signs only when `src/Dax.Formatter/DaxFormatter.snk` exists, and only the release workflow writes that file. If its path changes in `Directory.Build.props`, change it in `dotnet-release-dax-formatter.yml` too: a mismatch builds an unsigned package with no error.
+- `version.json` must never be identical to the root `version.json` that existed before the move to `dotnet/` (`git show 6df1bf0^:version.json`: version `1.2`, path filter `src/Dax.Formatter`). While the two match, NBGV computes the height from the old root. Keep the path filter `./src/Dax.Formatter`.
